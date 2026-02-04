@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: payment-gateway-db
+    environment:
+      POSTGRES_DB: payment_gateway
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  payment-gateway:
+    build: .
+    container_name: payment-gateway-app
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payment_gateway
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      ACQUIRER_HOST: acquirer-simulator
+      ACQUIRER_PORT: 8583
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+
+  # Mock acquirer for testing (optional)
+  acquirer-simulator:
+    image: alpine:latest
+    container_name: acquirer-simulator
+    command: >
+      sh -c "apk add --no-cache netcat-openbsd && 
+             while true; do 
+               nc -l -p 8583 -e /bin/cat; 
+             done"
+    ports:
+      - "8583:8583"
+
+volumes:
+  postgres_data:
+    driver: local
